@@ -1,0 +1,44 @@
+{
+  "job_id": "ttdb_graphics_20261224_140026",
+  "created_local": "2026-12-24T14:00:26.5138519-05:00",
+  "input_path": "C:\\VI\\Repack\\test\\ttdb_graphics.ttpf",
+  "input_bytes": 34411776,
+  "input_sha256": "0B23F3F4EA9F63D8BB8ABD835FB15B584FBC63A2B2F9CDBB6F675D78DB16CB7E",
+  "backup_path": "C:\\VI\\Repack\\backups\\source-packs\\ttdb_graphics_20261224_140026\\ttdb_graphics.ttpf",
+  "backup_sha256": "0B23F3F4EA9F63D8BB8ABD835FB15B584FBC63A2B2F9CDBB6F675D78DB16CB7E",
+  "candidate_created": false,
+  "game_root": "C:\\Games\\GTA.VI.CNF\\GTA 6\\Game",
+  "sixng_store_id": "data/ttdb/graphics/ttdb_graphics.ttpf",
+  "tools": {
+    "openrage_info": {
+      "exit_code": 0,
+      "stdout": "C:\\VI\\Repack\\reports\\texture-census\\ttdb_graphics_20261224_140026\\openrage-info.txt",
+      "stderr": "C:\\VI\\Repack\\reports\\texture-census\\ttdb_graphics_20261224_140026\\openrage-info.stderr.txt"
+    },
+    "forge9_budget": {
+      "exit_code": 0,
+      "stdout": "C:\\VI\\Repack\\reports\\texture-census\\ttdb_graphics_20261224_140026\\forge9-budget.json",
+      "stderr": "C:\\VI\\Repack\\reports\\texture-census\\ttdb_graphics_20261224_140026\\forge9-budget.stderr.txt"
+    },
+    "openrage_tables_check": {
+      "exit_code": 0,
+      "stdout": "C:\\VI\\Repack\\reports\\texture-census\\ttdb_graphics_20261224_140026\\openrage-tables-check.txt",
+      "stderr": "C:\\VI\\Repack\\reports\\texture-census\\ttdb_graphics_20261224_140026\\openrage-tables-check.stderr.txt"
+    },
+    "sixng_ttpf": {
+      "exit_code": 0,
+      "stdout": "C:\\VI\\Repack\\reports\\texture-census\\ttdb_graphics_20261224_140026\\sixng-ttpf.stdout.jsonl",
+      "stderr": "C:\\VI\\Repack\\reports\\texture-census\\ttdb_graphics_20261224_140026\\sixng-ttpf.progress.stderr.txt",
+      "export_dir": "C:\\VI\\Repack\\exports\\raw\\SixNG\\ttdb_graphics_20261224_140026"
+    }
+  },
+  "notes": [],
+  "sixng_index": "C:\\VI\\Repack\\exports\\raw\\SixNG\\ttdb_graphics_20261224_140026\\index.json",
+  "sixng_status_counts": {
+    "complete": 0,
+    "partial": 0,
+    "bcpack_only": 0
+  },
+  "report_dir": "C:\\VI\\Repack\\reports\\texture-census\\ttdb_graphics_20261224_140026",
+  "summary_path": "C:\\VI\\Repack\\reports\\texture-census\\ttdb_graphics_20261224_140026\\one-pack-summary.json"
+}
