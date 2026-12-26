@@ -280,6 +280,7 @@ $match = [regex]::Match($verify.StdOut,$rowPattern)
 if (-not $match.Success) { throw "Candidate info did not contain the target texture row ($($texture.hash)). Review $($verify.StdOutPath)" }
 if ([int]$match.Groups['width'].Value -ne $targetWidth -or [int]$match.Groups['height'].Value -ne $targetHeight) { throw 'Rebuilt texture dimensions do not match the requested target.' }
 if ($match.Groups['format'].Value -ne [string]$texture.format) { throw 'Rebuilt texture format changed unexpectedly.' }
+if ($match.Groups['read'].Value -ne 'yes') { throw 'Rebuilt texture did not pass OpenRage read validation.' }
 if ([int]$match.Groups['mips'].Value -ne 1) { throw 'Rebuilt texture mip count is not one.' }
 $candidateRows = Get-TtpfInfoRows $verify.StdOut
 if ($candidateRows.Count -ne $sourceRows.Count) { throw "Rebuilt pack inventory row count changed: source $($sourceRows.Count), candidate $($candidateRows.Count)." }
