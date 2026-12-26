@@ -81,6 +81,16 @@ function Invoke-CapturedProcess {
     finally { $proc.Dispose() }
 }
 
+function Get-TtpfInfoRows([string]$Text) {
+    $rows = @{}
+    foreach ($line in ($Text -split "`r?`n")) {
+        if ($line -match '^\s*(?<index>\d+)\s+\S+\s+\d+x\d+\s+') {
+            $rows[[int]$Matches['index']] = ($line.Trim() -replace '\s+',' ')
+        }
+    }
+    return $rows
+}
+
 function Get-LatestCandidateManifest {
     $manifests = @(Get-ChildItem -LiteralPath $CandidateRoot -Filter 'candidate-manifest.json' -File -Recurse -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending)
     if ($manifests.Count -eq 0) { throw "No candidate manifest found under $CandidateRoot. Run with -Action Build first." }
@@ -237,7 +247,11 @@ if ((Get-FileHash -LiteralPath $sourceCopy -Algorithm SHA256).Hash.ToUpperInvari
 
 Write-Host "[1/5] Selected $($texture.hash): $sourceWidth x $sourceHeight $($texture.format), 1 mip." -ForegroundColor Cyan
 Write-Host "      Target: $targetWidth x $targetHeight (aspect ratio preserved)."
-Write-Host '[2/5] Exporting the one source texture with OpenRage...'
+Write-Host '[2/6] Capturing source pack inventory and exporting the one texture with OpenRage...'
+$sourceInfo = Invoke-CapturedProcess -Exe $OpenRage -Arguments @('ttpf','info',$sourceCopy) -StdOutPath (Join-Path $jobDir 'openrage-source-info.txt') -StdErrPath (Join-Path $jobDir 'openrage-source-info.stderr.txt') -WorkingDirectory $Root
+if ($sourceInfo.ExitCode -ne 0) { throw "OpenRage could not inspect the source copy. Review $($sourceInfo.StdErrPath)" }
+$sourceRows = Get-TtpfInfoRows $sourceInfo.StdOut
+if ($sourceRows.Count -ne [int]$audit.inventory_rows) { throw "Source copy inventory count mismatch: expected $($audit.inventory_rows), parsed $($sourceRows.Count)." }
 $export = Invoke-CapturedProcess -Exe $OpenRage -Arguments @('ttpf','export',$sourceCopy,$exportDir,'--format','dds','--index',[string]$texture.index) -StdOutPath (Join-Path $jobDir 'openrage-export.stdout.txt') -StdErrPath (Join-Path $jobDir 'openrage-export.stderr.txt') -WorkingDirectory $Root
 if ($export.ExitCode -ne 0) { throw "OpenRage DDS export failed. Review $($export.StdErrPath)" }
 $sourceDdsFiles = @(Get-ChildItem -LiteralPath $exportDir -File -Filter '*.dds')
@@ -267,6 +281,13 @@ if (-not $match.Success) { throw "Candidate info did not contain the target text
 if ([int]$match.Groups['width'].Value -ne $targetWidth -or [int]$match.Groups['height'].Value -ne $targetHeight) { throw 'Rebuilt texture dimensions do not match the requested target.' }
 if ($match.Groups['format'].Value -ne [string]$texture.format) { throw 'Rebuilt texture format changed unexpectedly.' }
 if ([int]$match.Groups['mips'].Value -ne 1) { throw 'Rebuilt texture mip count is not one.' }
+$candidateRows = Get-TtpfInfoRows $verify.StdOut
+if ($candidateRows.Count -ne $sourceRows.Count) { throw "Rebuilt pack inventory row count changed: source $($sourceRows.Count), candidate $($candidateRows.Count)." }
+foreach ($entryIndex in $sourceRows.Keys) {
+    if ([int]$entryIndex -eq [int]$texture.index) { continue }
+    if (-not $candidateRows.ContainsKey([int]$entryIndex)) { throw "Rebuilt pack is missing unchanged texture index $entryIndex." }
+    if ($candidateRows[[int]$entryIndex] -ne $sourceRows[[int]$entryIndex]) { throw "Unexpected metadata change in untouched texture index $entryIndex. Candidate is not approved for deployment." }
+}
 $countMatch = [regex]::Match($verify.StdOut,'(?m):\s*(?<count>\d+)\s+texture\(s\)\s+for\s+')
 if (-not $countMatch.Success -or [int]$countMatch.Groups['count'].Value -ne [int]$audit.inventory_rows) { throw 'Rebuilt pack texture count does not match the source audit.' }
 if ((Get-FileHash -LiteralPath $gameStore -Algorithm SHA256).Hash.ToUpperInvariant() -ne $sourceHash) { throw 'The original game store changed during the build. Stop and inspect before proceeding.' }
