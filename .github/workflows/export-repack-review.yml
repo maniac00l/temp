@@ -1,6 +1,7 @@
 name: Export repack review bundle
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - main
