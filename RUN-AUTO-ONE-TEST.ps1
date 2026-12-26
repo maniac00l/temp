@@ -6,11 +6,6 @@ Actions:
   Build (default): create and verify a disposable resized TTPF; never changes the game.
   Deploy: back up the exact original store, then install the verified candidate.
   Rollback: restore the exact pre-deployment store after verifying both hashes.
-
-Pilot selection:
-  Largest validated, single-slice, single-mip, zlib BC4 candidate.
-  Current audit selects index 297 / hash_5079016acda36979 (2048x2048 BC4).
-  Target profile is max 854x480, aspect ratio preserved (this square texture becomes 480x480).
 #>
 [CmdletBinding()]
 param(
@@ -278,14 +273,21 @@ Write-Host '[5/5] Verifying the rebuilt pack and source integrity...'
 $verify = Invoke-CapturedProcess -Exe $OpenRage -Arguments @('ttpf','info',$candidatePath) -StdOutPath (Join-Path $jobDir 'openrage-verify-info.txt') -StdErrPath (Join-Path $jobDir 'openrage-verify-info.stderr.txt') -WorkingDirectory $Root
 if ($verify.ExitCode -ne 0) { throw "OpenRage could not reopen the candidate. Review $($verify.StdErrPath)" }
 
-$hashPattern = [regex]::Escape([string]$texture.hash)
-$rowPattern = '(?m)^\s*(?<index>\d+)\s+' + $hashPattern + '\s+(?<width>\d+)x(?<height>\d+)\s+(?<format>\S+)\s+\(0x[0-9A-Fa-f]+\)\s+(?<body>.+?)\s+(?<read>yes|no),\s*(?<mips>\d+)\s+mip\(s\)'
-$match = [regex]::Match($verify.StdOut,$rowPattern)
-if (-not $match.Success) { throw "Candidate info did not contain the target texture row ($($texture.hash)). Review $($verify.StdOutPath)" }
+# FIXED: Use texture index as primary anchor, and \S+ for hash to accommodate 'hash_...' or '0x...' formats
+$rowPattern = '(?m)^\s*' + [string]$texture.index + '\s+\S+\s+(?<width>\d+)x(?<height>\d+)\s+(?<format>\S+)\s+\(0x[0-9A-Fa-f]+\)\s+(?<body>.+?)\s+(?<read>yes|no),\s*(?<mips>\d+)\s+mip\(s\)'
+$match = [regex]::Match($verify.StdOut, $rowPattern)
+
+if (-not $match.Success) { 
+    Write-Host "DEBUG: Regex failed to match target texture. First 10 lines of verify output:" -ForegroundColor Yellow
+    Write-Host ($verify.StdOut -split '\r?\n' | Select-Object -First 10) -ForegroundColor Yellow
+    throw "Candidate info did not contain the target texture row (index $($texture.index)). Review $($verify.StdOutPath)" 
+}
+
 if ([int]$match.Groups['width'].Value -ne $targetWidth -or [int]$match.Groups['height'].Value -ne $targetHeight) { throw 'Rebuilt texture dimensions do not match the requested target.' }
 if ($match.Groups['format'].Value -ne [string]$texture.format) { throw 'Rebuilt texture format changed unexpectedly.' }
 if ($match.Groups['read'].Value -ne 'yes') { throw 'Rebuilt texture did not pass OpenRage read validation.' }
 if ([int]$match.Groups['mips'].Value -ne 1) { throw 'Rebuilt texture mip count is not one.' }
+
 $candidateRows = Get-TtpfInfoRows $verify.StdOut
 if ($candidateRows.Count -ne $sourceRows.Count) { throw "Rebuilt pack inventory row count changed: source $($sourceRows.Count), candidate $($candidateRows.Count)." }
 foreach ($entryIndex in $sourceRows.Keys) {
@@ -299,7 +301,6 @@ if ((Get-FileHash -LiteralPath $gameStore -Algorithm SHA256).Hash.ToUpperInvaria
 
 $candidateHash = (Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash.ToUpperInvariant()
 
-# FIXED: Proper BC4 byte calculation (8 bytes per 4x4 block)
 $sourceBlockW = [Math]::Ceiling($sourceWidth / 4.0)
 $sourceBlockH = [Math]::Ceiling($sourceHeight / 4.0)
 $sourceTextureBytes = [long]($sourceBlockW * $sourceBlockH * 8)
@@ -308,7 +309,6 @@ $targetBlockW = [Math]::Ceiling($targetWidth / 4.0)
 $targetBlockH = [Math]::Ceiling($targetHeight / 4.0)
 $targetTextureBytes = [long]($targetBlockW * $targetBlockH * 8)
 
-# FIXED: Renamed 'format' to 'texture_format' to prevent duplicate key parser error
 $manifest = [ordered]@{
     format = 'vi-repack-one-texture-candidate-v1'
     created_local = (Get-Date).ToString('o')
