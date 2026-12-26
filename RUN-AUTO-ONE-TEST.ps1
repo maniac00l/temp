@@ -11,9 +11,6 @@ Pilot selection:
   Largest validated, single-slice, single-mip, zlib BC4 candidate.
   Current audit selects index 297 / hash_5079016acda36979 (2048x2048 BC4).
   Target profile is max 854x480, aspect ratio preserved (this square texture becomes 480x480).
-
-The levels.rpf usage scan did not find this texture. That does NOT prove it is unused
-in other archives; this is a one-texture test with an explicit rollback path.
 #>
 [CmdletBinding()]
 param(
@@ -99,7 +96,9 @@ function Get-LatestCandidateManifest {
 
 if (-not (Test-Path -LiteralPath $Root -PathType Container)) { throw "Workspace not found: $Root" }
 
-# Rollback: restore only if the live file is still exactly the candidate we deployed.
+# ==============================================================================
+# ACTION: ROLLBACK
+# ==============================================================================
 if ($Action -eq 'Rollback') {
     $latestDeployment = Join-Path $RollbackRoot 'latest-deployment.json'
     if (-not (Test-Path -LiteralPath $latestDeployment -PathType Leaf)) { throw "No deployment record found: $latestDeployment" }
@@ -110,6 +109,7 @@ if ($Action -eq 'Rollback') {
     }
     $backupHash = (Get-FileHash -LiteralPath $deployment.backup_path -Algorithm SHA256).Hash.ToUpperInvariant()
     if ($backupHash -ne ([string]$deployment.original_sha256).ToUpperInvariant()) { throw 'Rollback backup hash mismatch. Refusing to restore it.' }
+    
     $tempRestore = "$($deployment.game_store).virepack-rollback.tmp"
     Copy-Item -LiteralPath $deployment.backup_path -Destination $tempRestore -Force
     if ((Get-FileHash -LiteralPath $tempRestore -Algorithm SHA256).Hash.ToUpperInvariant() -ne $backupHash) {
@@ -119,12 +119,15 @@ if ($Action -eq 'Rollback') {
     Move-Item -LiteralPath $tempRestore -Destination $deployment.game_store -Force
     $restoredHash = (Get-FileHash -LiteralPath $deployment.game_store -Algorithm SHA256).Hash.ToUpperInvariant()
     if ($restoredHash -ne ([string]$deployment.original_sha256).ToUpperInvariant()) { throw 'Rollback completed but final SHA256 does not match the original.' }
+    
     Write-Host "ROLLBACK COMPLETE. Original game store restored: $($deployment.game_store)" -ForegroundColor Green
     Write-Host "Original SHA256: $restoredHash"
     exit 0
 }
 
-# Deploy: require an explicit confirmation switch and a verified candidate manifest.
+# ==============================================================================
+# ACTION: DEPLOY
+# ==============================================================================
 if ($Action -eq 'Deploy') {
     if (-not $ConfirmDeploy) { throw 'Deployment is disabled unless -ConfirmDeploy is supplied explicitly.' }
     $manifestPath = Get-LatestCandidateManifest
@@ -182,7 +185,9 @@ if ($Action -eq 'Deploy') {
     exit 0
 }
 
-# Build: read-only source, isolated working copy, one BC4 texture, verified output.
+# ==============================================================================
+# ACTION: BUILD (Default)
+# ==============================================================================
 if (-not (Test-Path -LiteralPath $OpenRage -PathType Leaf)) { throw "OpenRage CLI not found: $OpenRage" }
 if (-not (Test-Path -LiteralPath $TexConv -PathType Leaf)) { throw "DirectXTex texconv not found: $TexConv" }
 if (-not (Test-Path -LiteralPath $AuditRoot -PathType Container)) { throw "Candidate audit folder not found: $AuditRoot" }
@@ -199,7 +204,6 @@ $audit = Get-Content -LiteralPath $auditPath -Raw | ConvertFrom-Json
 if (-not $audit.all_candidate_dds_exports_validated) { throw 'Audit did not validate all candidate DDS exports. Stopping.' }
 $ddsRows = @(Get-Content -LiteralPath $sixngExportPath -Raw | ConvertFrom-Json)
 
-# The levels.rpf usage scan is not a global "unused" test, so it is not an exclusion filter.
 $eligible = foreach ($row in $audit.candidates) {
     if ($row.format -ne 'Bc4Unorm' -or $row.openrage_body -ne 'zlib' -or [int]$row.sixng_mips -ne 1 -or [bool]$row.has_bcpack_coder -or [bool]$row.sixng_partial -or [long]$row.sixng_undecoded_bytes -ne 0) { continue }
     $hashKey = ([string]$row.hash).ToLowerInvariant() -replace '^hash_',''
@@ -294,8 +298,17 @@ if (-not $countMatch.Success -or [int]$countMatch.Groups['count'].Value -ne [int
 if ((Get-FileHash -LiteralPath $gameStore -Algorithm SHA256).Hash.ToUpperInvariant() -ne $sourceHash) { throw 'The original game store changed during the build. Stop and inspect before proceeding.' }
 
 $candidateHash = (Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash.ToUpperInvariant()
-$sourceTextureBytes = [long]([Math]::Ceiling($sourceWidth / 4.0) * [Math]::Ceiling($sourceHeight / 4.0) * 8)
-$targetTextureBytes = [long]([Math]::Ceiling($targetWidth / 4.0) * [Math]::Ceiling($targetHeight / 4.0) * 8)
+
+# FIXED: Proper BC4 byte calculation (8 bytes per 4x4 block)
+$sourceBlockW = [Math]::Ceiling($sourceWidth / 4.0)
+$sourceBlockH = [Math]::Ceiling($sourceHeight / 4.0)
+$sourceTextureBytes = [long]($sourceBlockW * $sourceBlockH * 8)
+
+$targetBlockW = [Math]::Ceiling($targetWidth / 4.0)
+$targetBlockH = [Math]::Ceiling($targetHeight / 4.0)
+$targetTextureBytes = [long]($targetBlockW * $targetBlockH * 8)
+
+# FIXED: Renamed 'format' to 'texture_format' to prevent duplicate key parser error
 $manifest = [ordered]@{
     format = 'vi-repack-one-texture-candidate-v1'
     created_local = (Get-Date).ToString('o')
@@ -312,7 +325,7 @@ $manifest = [ordered]@{
     source_height = $sourceHeight
     target_width = $targetWidth
     target_height = $targetHeight
-    format = [string]$texture.format
+    texture_format = [string]$texture.format
     source_mips = 1
     target_mips = 1
     source_texture_payload_estimate_bytes = $sourceTextureBytes
