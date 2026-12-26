@@ -100,7 +100,7 @@ ForEach-Object {
 # 2. Targeted configuration, audit results, census evidence and Qwen handoffs.
 # NOTE: '_INBOX' removed from this list to prevent recursively scanning previous large zip bundles.
 Write-Host "Collecting targeted directories..." -ForegroundColor Cyan
-foreach ($p in @('config', 'reports\candidate-audit', 'reports\texture-census', 'reports\inventory', 'reports\size-estimates', '01_QWEN')) {
+foreach ($p in @('config', 'reports\candidate-audit', 'reports\texture-census', 'reports\inventory', 'reports\size-estimates', 'working\one-test', 'candidates\unvalidated', 'deploy\rollback', '01_QWEN')) {
     Copy-SmallTextTree -RelativePath $p -MaxMB 20
 }
 foreach ($p in @('backups\manifests', 'backups\superseded', 'downloads\openrage\OpenRage.md')) { 
@@ -138,6 +138,7 @@ $toolCandidates = @(
     'tools\SixNG\sixng.exe', 'tools\SixNG\sixng-gui.exe',
     'downloads\directxtex\texconv.exe', 'downloads\directxtex\texdiag.exe', 'downloads\directxtex\texassemble.exe',
     'downloads\forge9\forge9-x86_64-pc-windows-msvc.exe',
+    'tools\openrage\build-main\openrage-cli-main.exe',
     'tools\bcpack\bcpack.exe', 'tools\bcpack-rs\target\release\bcpack.exe'
 )
 foreach ($rel in $toolCandidates) {
@@ -154,14 +155,32 @@ foreach ($rel in $toolCandidates) {
 }
 $toolRows | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $Stage 'TOOL-INVENTORY.json') -Encoding utf8
 
-# 5. Capture command help
+# 5. Capture command help. SixNG requires its game root even for CLI help.
 Write-Host "Capturing tool help output..." -ForegroundColor Cyan
-Run-Capture (Join-Path $Root 'tools\SixNG\sixng.exe') @('--help') 'tool-help\sixng-help.txt'
-Run-Capture (Join-Path $Root 'tools\SixNG\sixng.exe') @('ttpf', '--help') 'tool-help\sixng-ttpf-help.txt'
-Run-Capture (Join-Path $Root 'tools\SixNG\sixng.exe') @('texture-users', '--help') 'tool-help\sixng-texture-users-help.txt'
+$oldSixngGame = $env:SIXNG_GAME
+$oldSixngWork = $env:SIXNG_WORK
+$gameRootFile = Join-Path $Root 'config\sixng-game-root.txt'
+if (Test-Path -LiteralPath $gameRootFile -PathType Leaf) {
+    $configuredGameRoot = (Get-Content -LiteralPath $gameRootFile -Raw).Trim()
+    if ($configuredGameRoot -and (Test-Path -LiteralPath $configuredGameRoot -PathType Container)) {
+        $env:SIXNG_GAME = $configuredGameRoot
+        $env:SIXNG_WORK = Join-Path $Root 'working\sixng'
+    }
+}
+try {
+    Run-Capture (Join-Path $Root 'tools\SixNG\sixng.exe') @('--help') 'tool-help\sixng-help.txt'
+    Run-Capture (Join-Path $Root 'tools\SixNG\sixng.exe') @('ttpf', '--help') 'tool-help\sixng-ttpf-help.txt'
+    Run-Capture (Join-Path $Root 'tools\SixNG\sixng.exe') @('texture-users', '--help') 'tool-help\sixng-texture-users-help.txt'
+} finally {
+    if ($null -eq $oldSixngGame) { Remove-Item Env:SIXNG_GAME -ErrorAction SilentlyContinue } else { $env:SIXNG_GAME = $oldSixngGame }
+    if ($null -eq $oldSixngWork) { Remove-Item Env:SIXNG_WORK -ErrorAction SilentlyContinue } else { $env:SIXNG_WORK = $oldSixngWork }
+}
 Run-Capture (Join-Path $Root 'downloads\directxtex\texconv.exe') @('-?') 'tool-help\texconv-help.txt'
 Run-Capture (Join-Path $Root 'downloads\directxtex\texdiag.exe') @('-?') 'tool-help\texdiag-help.txt'
 Run-Capture (Join-Path $Root 'downloads\forge9\forge9-x86_64-pc-windows-msvc.exe') @('--help') 'tool-help\forge9-help.txt'
+$openRageCli = Join-Path $Root 'tools\openrage\build-main\openrage-cli-main.exe'
+Run-Capture $openRageCli @('--help') 'tool-help\openrage-cli-help.txt'
+Run-Capture $openRageCli @('ttpf') 'tool-help\openrage-ttpf-help.txt'
 
 $nvsmi = Get-Command nvidia-smi.exe -ErrorAction SilentlyContinue
 if ($nvsmi) { Run-Capture $nvsmi.Source @('-q') 'NVIDIA-SMI-Q.txt' 20 }
