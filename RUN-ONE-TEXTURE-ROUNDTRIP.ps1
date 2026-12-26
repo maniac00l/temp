@@ -30,7 +30,7 @@ function Ensure-Dir([string]$Path) {
 }
 
 function Invoke-Tool {
-    param([string]$Exe,[string[]]$Args,[string]$Name)
+    param([string]$Exe,[string[]]$ToolArgs,[string]$Name)
     if (-not (Test-Path -LiteralPath $Exe -PathType Leaf)) { throw "Executable missing: $Exe" }
     $psi = [System.Diagnostics.ProcessStartInfo]::new()
     $psi.FileName = $Exe
@@ -38,7 +38,7 @@ function Invoke-Tool {
     $psi.CreateNoWindow = $true
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
-    foreach ($arg in $Args) { [void]$psi.ArgumentList.Add([string]$arg) }
+    foreach ($arg in $ToolArgs) { [void]$psi.ArgumentList.Add([string]$arg) }
     $proc = [System.Diagnostics.Process]::new()
     $proc.StartInfo = $psi
     try {
@@ -213,7 +213,7 @@ if ($InstallForVodka) {
 
     $TempGamePack = "$GamePack.vodka-test.tmp"
     $PreviousGamePack = "$GamePack.vodka-test.previous"
-    if (Test-Path -LiteralPath $TempGamePack -or Test-Path -LiteralPath $PreviousGamePack) {
+    if ((Test-Path -LiteralPath $TempGamePack) -or (Test-Path -LiteralPath $PreviousGamePack)) {
         throw 'A previous deploy safety file exists; inspect it before retrying.'
     }
     Copy-Item -LiteralPath $OutputPack -Destination $TempGamePack
@@ -229,9 +229,8 @@ if ($InstallForVodka) {
         }
         Remove-Item -LiteralPath $PreviousGamePack -Force
     } catch {
-        if (-not (Test-Path -LiteralPath $GamePack) -and (Test-Path -LiteralPath $PreviousGamePack)) {
-            Move-Item -LiteralPath $PreviousGamePack -Destination $GamePack
-        }
+        if (Test-Path -LiteralPath $GamePack) { Remove-Item -LiteralPath $GamePack -Force }
+        if (Test-Path -LiteralPath $PreviousGamePack) { Move-Item -LiteralPath $PreviousGamePack -Destination $GamePack }
         throw
     }
 
