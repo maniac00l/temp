@@ -83,7 +83,7 @@ function Invoke-CapturedProcess {
 
 function Get-TtpfInfoRows([string]$Text) {
     $rows = @{}
-    foreach ($line in ($Text -split "`r?`n")) {
+    foreach ($line in ($Text -split '\\r?\\n')) {
         if ($line -match '^\s*(?<index>\d+)\s+\S+\s+\d+x\d+\s+') {
             $rows[[int]$Matches['index']] = ($line.Trim() -replace '\s+',' ')
         }
